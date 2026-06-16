@@ -11,15 +11,32 @@ what is in thee image?. Do you find anything wrong with it medically? If you mak
 Don't respond as an AI model in markdown,  your answer should mimic that of  an actual doctor not an AI bot, keep your answer concise (max 2 sentences). No preamble, start your answer right away  please"""
 
 def process_inputs(audio_filepath, image_filepath):
-    speech_to_text_output = transcribe_with_groq(GROQ_API_KEY=os.environ.get("GROQ_API_KEY"), audio_filepath=audio_filepath, stt_model="whisper-large-v3")
+    if not audio_filepath and not image_filepath:
+        return "No audio input provided", "Please upload a medical image and record/upload a voice question.", None
+
+    if audio_filepath:
+        try:
+            speech_to_text_output = transcribe_with_groq(GROQ_API_KEY=os.environ.get("GROQ_API_KEY"), audio_filepath=audio_filepath, stt_model="whisper-large-v3")
+        except Exception as e:
+            speech_to_text_output = f"Error transcribing audio: {str(e)}"
+    else:
+        speech_to_text_output = "No audio input provided"
 
     # Handle the image input
     if image_filepath:
-        doctor_response = analyze_image_with_query(query=system_prompt+speech_to_text_output, encoded_image=encode_image(image_filepath), model="meta-llama/llama-4-scout-17b-16e-instruct")
+        try:
+            query_text = system_prompt + "\n\nUser Question/Transcription: " + speech_to_text_output
+            doctor_response = analyze_image_with_query(query=query_text, encoded_image=encode_image(image_filepath), model="meta-llama/llama-4-scout-17b-16e-instruct")
+        except Exception as e:
+            doctor_response = f"Error analyzing image: {str(e)}"
     else:
         doctor_response = "No image provided for me to analyse"
 
-    voice_of_doctor = text_to_speech_with_gtts(input_text=doctor_response, output_filepath="final.mp3", autoplay=False)
+    try:
+        voice_of_doctor = text_to_speech_with_gtts(input_text=doctor_response, output_filepath="final.mp3", autoplay=False)
+    except Exception as e:
+        print(f"Error in text-to-speech conversion: {e}")
+        voice_of_doctor = None
 
     return speech_to_text_output, doctor_response, voice_of_doctor
 
@@ -38,4 +55,4 @@ iface = gr.Interface(
     title="VoiceSight AI - Medical Assistant"
     #description="Upload an image and interact via voive input and audio response."
 )
-iface.launch(debug=True)
+iface.launch(debug=True, share=False)
